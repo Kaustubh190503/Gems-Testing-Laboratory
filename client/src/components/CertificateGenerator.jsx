@@ -1,5 +1,21 @@
 import { useRef, useState, useEffect } from "react";
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   CARD SIZE
+   The certificate is a standard ID-card size (CR80): 85.6 mm × 54 mm.
+   It is laid out on a 642 × 405 px canvas (same aspect ratio) and exported to a
+   PDF page of exactly 85.6 × 54 mm, so it prints at true card size.
+───────────────────────────────────────────────────────────────────────────── */
+const CARD_W    = 642;
+const CARD_H    = 405;
+const PDF_W_MM  = 85.6;
+const PDF_H_MM  = 54;
+const LOGO_URL  = "/gtl-logo.png";
+
+const RED  = "#8B0000";
+const GOLD = "#C9A84C";
+const INK  = "#1a1a1a";
+
 const GTL = {
   name:           "GEM TESTING LABORATORY",
   address:        "46, Civil Lines, Hotel Oberai Anand Complex, Bareilly (U.P.)-243001",
@@ -64,494 +80,361 @@ function buildRows(cert) {
   return candidates.filter(r => r.always || (r.value && r.value.trim() !== ""));
 }
 
-// ─── GTL Logo SVG (matches actual logo: square border + diamond facets + GTL text) ──
-function GTLLogo({ size = 72 }) {
+// ─── GTL logo (shared emblem image) ───────────────────────────────────────────
+function GTLLogo({ size = 54, src = LOGO_URL }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" style={{ flexShrink: 0 }}>
-      {/* Outer square border */}
-      <rect x="3" y="3" width="94" height="94" fill="white" stroke="#1a1a1a" strokeWidth="2.5"/>
-      {/* Inner square border (thin) */}
-      <rect x="7" y="7" width="86" height="86" fill="none" stroke="#1a1a1a" strokeWidth="1"/>
-
-      {/* Diamond gem shape — top facet (table) */}
-      <polygon points="35,28 65,28 72,42 50,75 28,42" fill="none" stroke="#1a1a1a" strokeWidth="1.5"/>
-      {/* Top-left facet */}
-      <line x1="35" y1="28" x2="28" y2="42" stroke="#1a1a1a" strokeWidth="1"/>
-      {/* Top-right facet */}
-      <line x1="65" y1="28" x2="72" y2="42" stroke="#1a1a1a" strokeWidth="1"/>
-      {/* Table (flat top of gem) */}
-      <line x1="35" y1="28" x2="65" y2="28" stroke="#1a1a1a" strokeWidth="1.5"/>
-      {/* Girdle line */}
-      <line x1="28" y1="42" x2="72" y2="42" stroke="#1a1a1a" strokeWidth="1.2"/>
-      {/* Left pavilion facets */}
-      <line x1="28" y1="42" x2="50" y2="75" stroke="#1a1a1a" strokeWidth="1"/>
-      {/* Right pavilion facets */}
-      <line x1="72" y1="42" x2="50" y2="75" stroke="#1a1a1a" strokeWidth="1"/>
-      {/* Center vertical keel */}
-      <line x1="50" y1="28" x2="50" y2="75" stroke="#1a1a1a" strokeWidth="0.8"/>
-      {/* Upper inner facet lines */}
-      <line x1="42" y1="42" x2="50" y2="28" stroke="#1a1a1a" strokeWidth="0.8"/>
-      <line x1="58" y1="42" x2="50" y2="28" stroke="#1a1a1a" strokeWidth="0.8"/>
-      {/* Lower inner facet lines */}
-      <line x1="42" y1="42" x2="50" y2="75" stroke="#1a1a1a" strokeWidth="0.7"/>
-      <line x1="58" y1="42" x2="50" y2="75" stroke="#1a1a1a" strokeWidth="0.7"/>
-
-      {/* GTL text below diamond */}
-      <text x="50" y="91" textAnchor="middle" fontSize="9" fontWeight="bold"
-        fontFamily="'Times New Roman', Georgia, serif" fill="#1a1a1a" letterSpacing="2">GTL</text>
-    </svg>
+    <img src={src} alt="GTL" width={size} height={size}
+      style={{ width: size, height: size, objectFit: "contain", flexShrink: 0, display: "block" }} />
   );
 }
 
 // ─── Corner ornament ──────────────────────────────────────────────────────────
 function CornerOrnament({ position }) {
-  const transforms = {
-    tl: "rotate(0)",
-    tr: "rotate(90) translate(0,-24)",
-    br: "rotate(180) translate(-24,-24)",
-    bl: "rotate(270) translate(-24,0)",
-  };
+  const rot = { tl: 0, tr: 90, br: 180, bl: 270 }[position];
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24"
-      style={{ position: "absolute",
-        top: position.includes("t") ? 10 : "auto",
-        bottom: position.includes("b") ? 10 : "auto",
-        left: position.includes("l") ? 10 : "auto",
-        right: position.includes("r") ? 10 : "auto",
+    <svg width="13" height="13" viewBox="0 0 24 24"
+      style={{
+        position: "absolute", zIndex: 3,
+        top:    position.includes("t") ? 12 : "auto",
+        bottom: position.includes("b") ? 12 : "auto",
+        left:   position.includes("l") ? 12 : "auto",
+        right:  position.includes("r") ? 12 : "auto",
+        transform: `rotate(${rot}deg)`,
       }}>
-      <g transform={transforms[position]}>
-        <path d="M2,2 L14,2 L14,4 L4,4 L4,14 L2,14 Z" fill="#8B0000" opacity="0.7"/>
-        <circle cx="2" cy="2" r="1.5" fill="#8B0000"/>
-      </g>
+      <path d="M2,2 L14,2 L14,4 L4,4 L4,14 L2,14 Z" fill={RED} opacity="0.75"/>
+      <circle cx="2" cy="2" r="1.6" fill={RED}/>
     </svg>
   );
 }
 
-// ─── Watermark diamond ────────────────────────────────────────────────────────
-function WatermarkDiamond() {
+// ─── Shared page frame (borders, corners, watermark, gold bars) ───────────────
+function Frame({ logoSrc }) {
+  const bar = `linear-gradient(90deg, transparent, ${RED}, ${GOLD}, ${RED}, transparent)`;
   return (
-    <svg width="320" height="320" viewBox="0 0 120 120"
-      style={{ position: "absolute", top: "50%", left: "50%",
-        transform: "translate(-50%,-50%)", opacity: 0.035, pointerEvents: "none" }}>
-      <polygon points="60,4 116,60 60,116 4,60" fill="none" stroke="#8B0000" strokeWidth="4"/>
-      <polygon points="60,18 102,60 60,102 18,60" fill="none" stroke="#8B0000" strokeWidth="3"/>
-      <polygon points="60,26 78,46 60,72 42,46" fill="none" stroke="#8B0000" strokeWidth="2"/>
-      <line x1="42" y1="46" x2="78" y2="46" stroke="#8B0000" strokeWidth="2"/>
-    </svg>
-  );
-}
-
-// ─── FRONT PAGE ───────────────────────────────────────────────────────────────
-export function CertFront({ cert, imageBase64, pageRef }) {
-  const gem  = cert.gemstone || "Diamond";
-  const rows = buildRows(cert);
-  const borderColor = "#8B0000";
-  const goldAccent  = "#C9A84C";
-
-  return (
-    <div ref={pageRef} style={{
-      width: "794px", minHeight: "595px",
-      background: "#ffffff",
-      fontFamily: "'Times New Roman', Georgia, serif",
-      fontSize: "13px", color: "#1a1a1a",
-      padding: "0",
-      boxSizing: "border-box",
-      position: "relative",
-      overflow: "hidden",
-    }}>
-
-      {/* Outer double border */}
-      <div style={{
-        position: "absolute", inset: "6px",
-        border: `3px double ${borderColor}`,
-        pointerEvents: "none", zIndex: 2,
-      }}/>
-      {/* Inner thin border */}
-      <div style={{
-        position: "absolute", inset: "12px",
-        border: `1px solid ${borderColor}`,
-        opacity: 0.35,
-        pointerEvents: "none", zIndex: 2,
-      }}/>
-
-      {/* Corner ornaments */}
+    <>
+      <div style={{ position: "absolute", inset: "4px", border: `3px double ${RED}`, pointerEvents: "none", zIndex: 2 }}/>
+      <div style={{ position: "absolute", inset: "10px", border: `1px solid ${RED}`, opacity: 0.35, pointerEvents: "none", zIndex: 2 }}/>
       <CornerOrnament position="tl"/>
       <CornerOrnament position="tr"/>
       <CornerOrnament position="bl"/>
       <CornerOrnament position="br"/>
-
-      {/* Watermark */}
-      <WatermarkDiamond/>
-
-      {/* Top gold accent bar */}
-      <div style={{
-        background: `linear-gradient(90deg, transparent, ${borderColor}, ${goldAccent}, ${borderColor}, transparent)`,
-        height: "3px", width: "100%",
+      <img src={logoSrc} alt="" style={{
+        position: "absolute", top: "50%", left: "50%", width: 250, height: 250,
+        transform: "translate(-50%,-50%)", opacity: 0.06, pointerEvents: "none", zIndex: 1,
       }}/>
+      <div style={{ position: "absolute", top: 0,    left: 0, right: 0, height: 3, background: bar, zIndex: 3 }}/>
+      <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 3, background: bar, zIndex: 3 }}/>
+    </>
+  );
+}
 
-      <div style={{ padding: "16px 32px 20px" }}>
+const pageStyle = {
+  width: `${CARD_W}px`, height: `${CARD_H}px`,
+  background: "#ffffff",
+  fontFamily: "Georgia, 'Times New Roman', serif",
+  color: INK,
+  boxSizing: "border-box",
+  position: "relative",
+  overflow: "hidden",
+};
 
-        {/* ── HEADER ── */}
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "flex-start",
-          gap: "20px", marginBottom: "0",
-        }}>
-          <GTLLogo size={80}/>
+// ─── FRONT PAGE ───────────────────────────────────────────────────────────────
+export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
+  const gem   = cert.gemstone || "Diamond";
+  const rows  = buildRows(cert);
+  const title = cert.certificateTitle || `${gem} Jewellery Identification Certificate`;
+
+  // Density tiers keep long certificates inside the fixed card height
+  const hasComments = !!(cert.specificComments && cert.specificComments.trim());
+  const n     = rows.length + (hasComments ? 1 : 0);
+  const dense = n >= 9 ? 2 : n >= 7 ? 1 : 0;
+  const valFont = [10.5, 10, 9][dense];
+  const lblFont = [9.5, 9, 8.5][dense];
+  const padV    = [4, 2.2, 1][dense];
+  const logoPx  = dense === 2 ? 46 : 54;
+
+  const titleFont = title.length > 48 ? 9.5 : title.length > 40 ? 10.5 : 11.5;
+
+  return (
+    <div ref={pageRef} style={pageStyle}>
+      <Frame logoSrc={logoSrc}/>
+
+      <div style={{
+        position: "absolute", inset: 0, zIndex: 2,
+        padding: "14px 27px 12px",
+        display: "flex", flexDirection: "column",
+      }}>
+
+        {/* ── HEADER: single logo on the left, lab details centred ── */}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <GTLLogo size={logoPx} src={logoSrc}/>
           <div style={{ flex: 1, textAlign: "center" }}>
             <div style={{
-              fontSize: "24px", fontWeight: "bold", letterSpacing: "5px",
-              color: "#1a1a1a", fontFamily: "'Times New Roman', Georgia, serif",
-              textTransform: "uppercase",
-            }}>
-              {GTL.name}
-            </div>
+              fontSize: "19px", fontWeight: 900, letterSpacing: "3px",
+              textTransform: "uppercase", lineHeight: 1.1,
+            }}>{GTL.name}</div>
             <div style={{
-              width: "100%", height: "1px",
-              background: `linear-gradient(90deg, transparent, ${goldAccent}, transparent)`,
-              margin: "5px 0",
+              height: "1px", margin: "4px 0",
+              background: `linear-gradient(90deg, transparent, ${GOLD}, transparent)`,
             }}/>
-            <div style={{ fontSize: "10.5px", color: "#444", letterSpacing: "0.8px", fontFamily: "'Times New Roman', Georgia, serif" }}>{GTL.address}</div>
-            <div style={{ fontSize: "10.5px", color: "#444", fontFamily: "'Times New Roman', Georgia, serif" }}>{GTL.phone}</div>
+            {dense === 2 ? (
+              <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.address} &nbsp;|&nbsp; {GTL.phone}</div>
+            ) : (
+              <>
+                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.address}</div>
+                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.phone}</div>
+              </>
+            )}
           </div>
+          <div style={{ width: logoPx, flexShrink: 0 }}/>
         </div>
 
-        {/* Red separator with diamonds */}
-        <div style={{
-          display: "flex", alignItems: "center", gap: "8px",
-          margin: "10px 0 8px",
-        }}>
-          <div style={{ flex: 1, height: "1.5px", background: borderColor }}/>
-          <span style={{ color: goldAccent, fontSize: "14px" }}>◆</span>
-          <span style={{ color: borderColor, fontSize: "10px" }}>✦</span>
-          <span style={{ color: goldAccent, fontSize: "14px" }}>◆</span>
-          <div style={{ flex: 1, height: "1.5px", background: borderColor }}/>
+        {/* Ornamental separator */}
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", margin: "5px 0 5px" }}>
+          <div style={{ flex: 1, height: "1.2px", background: RED }}/>
+          <span style={{ color: GOLD, fontSize: "9px", lineHeight: 1 }}>◆</span>
+          <span style={{ color: RED,  fontSize: "7px", lineHeight: 1 }}>✦</span>
+          <span style={{ color: GOLD, fontSize: "9px", lineHeight: 1 }}>◆</span>
+          <div style={{ flex: 1, height: "1.2px", background: RED }}/>
         </div>
 
-        {/* ── CERTIFICATE TITLE ── */}
+        {/* ── CERTIFICATE TITLE (admin-defined) ── */}
         <div style={{
-          textAlign: "center", marginBottom: "10px",
-          background: `linear-gradient(135deg, #fafafa 0%, #f5f0e8 50%, #fafafa 100%)`,
-          border: `1px solid ${borderColor}`,
-          padding: "7px 20px",
-          position: "relative",
+          textAlign: "center", marginBottom: "5px",
+          background: "linear-gradient(135deg, #fafafa 0%, #f5f0e8 50%, #fafafa 100%)",
+          border: `1px solid ${RED}`, padding: "4px 10px",
         }}>
           <div style={{
-            fontSize: "15px", fontWeight: "bold", color: borderColor,
-            letterSpacing: "3px", textTransform: "uppercase",
-            fontFamily: "'Times New Roman', Georgia, serif",
+            fontSize: `${titleFont}px`, fontWeight: "bold", color: RED,
+            letterSpacing: "1.6px", textTransform: "uppercase", lineHeight: 1.2,
           }}>
-            ◈ &nbsp;{cert.certificateTitle || `${gem} Jewellery Identification Certificate`}&nbsp; ◈
+            ◈&nbsp; {title} &nbsp;◈
           </div>
         </div>
 
-        {/* IC Number + Name row */}
+        {/* IC / Name / Date */}
         <div style={{
-          display: "flex", justifyContent: "space-between",
-          background: "#f9f6f0", borderLeft: `3px solid ${borderColor}`,
-          padding: "6px 12px", marginBottom: "10px", fontSize: "12.5px",
+          display: "flex", justifyContent: "space-between", alignItems: "center",
+          background: "#f9f6f0", borderLeft: `3px solid ${RED}`,
+          padding: "3px 9px", marginBottom: "5px", fontSize: "10px",
         }}>
           <div>
             <span style={{ color: "#666", fontStyle: "italic" }}>IC: </span>
-            <strong style={{ color: "#1a1a1a", letterSpacing: "1px" }}>{cert.certificateId}</strong>
+            <strong style={{ letterSpacing: "0.6px" }}>{cert.certificateId}</strong>
           </div>
           <div>
             <span style={{ color: "#666", fontStyle: "italic" }}>Name: </span>
-            <strong style={{ color: "#1a1a1a" }}>{cert.ownerName}</strong>
+            <strong>{cert.ownerName}</strong>
           </div>
-
+          <div>
+            <span style={{ color: "#666", fontStyle: "italic" }}>Date: </span>
+            <strong>
+              {new Date(cert.createdAt || Date.now()).toLocaleDateString("en-IN",
+                { day: "2-digit", month: "short", year: "numeric" })}
+            </strong>
+          </div>
         </div>
 
-        {/* ── NATURAL STAMP ── */}
-        <div style={{ textAlign: "center", margin: "4px 0 10px" }}>
-          <span style={{
-            display: "inline-block",
-            color: "#1a6fb5",
-            fontStyle: "italic", fontWeight: "bold", fontSize: "15px",
-            letterSpacing: "1px",
+        {/* ── Results label (left) + NATURAL stamp (exact centre of card) ── */}
+        <div style={{
+          display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center",
+          marginBottom: "5px",
+        }}>
+          <div style={{ fontSize: "8.5px", fontStyle: "italic", color: "#555" }}>
+            The examination results are as follows:
+          </div>
+          <div style={{
+            border: "1.6px solid #1a6fb5", color: "#1a6fb5",
+            fontWeight: "bold", fontSize: "10.5px", letterSpacing: "1.4px",
+            textTransform: "uppercase",
+            height: "20px", padding: "2px 22px 0", boxSizing: "border-box",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            lineHeight: 1, whiteSpace: "nowrap",
           }}>
-            ❝ {cert.naturalStamp || `Natural ${gem}`} ❞
-          </span>
+            Natural {gem}
+          </div>
+          <div/>
         </div>
 
         {/* ── BODY ── */}
-        <div style={{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
+        <div style={{ display: "flex", gap: "12px", alignItems: "flex-start", flex: "1 0 auto" }}>
 
           {/* Results table */}
-          <div style={{ flex: 1 }}>
-            <div style={{
-              fontSize: "11px", fontStyle: "italic", color: "#555",
-              marginBottom: "6px", letterSpacing: "0.3px",
-            }}>
-              The examination results are as follows:
-            </div>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <tbody>
                 {rows.map((r, idx) => (
-                  <tr key={r.label} style={{
-                    background: idx % 2 === 0 ? "#fafaf8" : "#f4f0e8",
-                  }}>
+                  <tr key={r.label} style={{ background: idx % 2 === 0 ? "#fafaf8" : "#f4f0e8" }}>
                     <td style={{
-                      fontWeight: "bold", paddingRight: "12px",
-                      paddingTop: "5px", paddingBottom: "5px",
-                      paddingLeft: "8px",
-                      whiteSpace: "nowrap", verticalAlign: "top",
-                      width: "155px", color: borderColor,
-                      borderLeft: `2px solid ${borderColor}`,
-                      fontSize: "12px", fontFamily: "'Times New Roman', Georgia, serif",
-                      letterSpacing: "0.5px",
-                    }}>
-                      {r.label}
-                    </td>
+                      fontWeight: "bold", color: RED, fontSize: `${lblFont}px`,
+                      padding: `${padV}px 8px`, width: "108px", whiteSpace: "nowrap",
+                      verticalAlign: "baseline", borderLeft: `2px solid ${RED}`,
+                    }}>{r.label}</td>
                     <td style={{
-                      paddingTop: "5px", paddingBottom: "5px",
-                      paddingLeft: "8px",
-                      lineHeight: r.multiline ? "1.55" : "1.3",
-                      verticalAlign: "top",
+                      fontWeight: "bold", color: INK, fontSize: `${valFont}px`,
+                      padding: `${padV}px 6px`, verticalAlign: "baseline",
+                      lineHeight: r.multiline ? 1.3 : 1.2,
                       borderBottom: "1px solid #e8e0d0",
-                    }}>
-                      {r.value}
-                    </td>
+                    }}>{r.value}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            {/* Conclusion */}
-            <div style={{
-              marginTop: "10px",
-              background: `linear-gradient(90deg, ${borderColor}15, transparent)`,
-              borderLeft: `3px solid ${borderColor}`,
-              padding: "6px 12px",
-              display: "flex", gap: "10px", alignItems: "baseline",
-            }}>
-              <span style={{ fontWeight: "bold", fontSize: "12px", color: borderColor, whiteSpace: "nowrap" }}>
-                Conclusion:
-              </span>
-              <span style={{ fontWeight: "bold", fontSize: "13px", color: "#1a1a1a" }}>
-                {cert.conclusion || "Result Confirm Natural Origin"}
-              </span>
-            </div>
-
-            {cert.specificComments && cert.specificComments.trim() && (
+            {hasComments && (
               <div style={{
-                marginTop: "6px", fontSize: "11.5px",
-                color: "#333", lineHeight: "1.5",
-                borderLeft: `2px solid ${goldAccent}`,
-                paddingLeft: "8px",
+                marginTop: "3px", fontSize: "8.5px", lineHeight: 1.3,
+                borderLeft: `2px solid ${GOLD}`, paddingLeft: "6px",
               }}>
                 <strong>Specific Comments:</strong> {cert.specificComments}
               </div>
             )}
           </div>
 
-          {/* Image + QR */}
-          <div style={{
-            display: "flex", flexDirection: "column", alignItems: "center",
-            gap: "10px", flexShrink: 0, width: "132px",
-          }}>
+          {/* Photo + QR */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0, width: "98px" }}>
             <div style={{
-              width: "128px", height: "100px",
-              border: `2px solid ${borderColor}`,
-              overflow: "hidden", background: "#f5f5f5",
+              width: "96px", height: "62px", border: `1.6px solid ${RED}`,
+              overflow: "hidden", background: "#f5f5f5", position: "relative",
               display: "flex", alignItems: "center", justifyContent: "center",
-              position: "relative",
             }}>
               {imageBase64
-                ? <img src={imageBase64} alt="jewelry"
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                : <span style={{ color: "#aaa", fontSize: "10px", textAlign: "center", padding: "4px" }}>No Image</span>
-              }
-              {/* Image frame corners */}
-              <div style={{ position:"absolute", top:2, left:2, width:8, height:8,
-                borderTop:`2px solid ${goldAccent}`, borderLeft:`2px solid ${goldAccent}` }}/>
-              <div style={{ position:"absolute", top:2, right:2, width:8, height:8,
-                borderTop:`2px solid ${goldAccent}`, borderRight:`2px solid ${goldAccent}` }}/>
-              <div style={{ position:"absolute", bottom:2, left:2, width:8, height:8,
-                borderBottom:`2px solid ${goldAccent}`, borderLeft:`2px solid ${goldAccent}` }}/>
-              <div style={{ position:"absolute", bottom:2, right:2, width:8, height:8,
-                borderBottom:`2px solid ${goldAccent}`, borderRight:`2px solid ${goldAccent}` }}/>
+                ? <img src={imageBase64} alt="jewelry" style={{ width: "100%", height: "100%", objectFit: "cover" }}/>
+                : <span style={{ color: "#aaa", fontSize: "8px" }}>No Image</span>}
             </div>
             {cert.qrCode && (
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "8px", color: "#888", letterSpacing: "1px",
-                  marginBottom: "3px", textTransform: "uppercase" }}>Scan to Verify</div>
-                <div style={{ border: `1px solid ${borderColor}`, padding: "3px", display: "inline-block" }}>
-                  <img src={cert.qrCode} alt="QR"
-                    style={{ width: "96px", height: "96px", display: "block" }} />
+                <div style={{ fontSize: "6px", color: "#888", letterSpacing: "0.8px", marginBottom: "2px", textTransform: "uppercase" }}>
+                  Scan to Verify
+                </div>
+                <div style={{ border: `1px solid ${RED}`, padding: "2px", display: "inline-block", lineHeight: 0 }}>
+                  <img src={cert.qrCode} alt="QR" style={{ width: "62px", height: "62px", display: "block" }}/>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* ── FOOTER ── */}
+        {/* Conclusion */}
         <div style={{
-          marginTop: "12px",
-          borderTop: `1px solid ${goldAccent}`,
-          paddingTop: "8px",
-          display: "flex", justifyContent: "space-between", alignItems: "flex-end",
+          background: `linear-gradient(90deg, ${RED}15, transparent)`,
+          borderLeft: `3px solid ${RED}`, padding: "3px 9px",
+          display: "flex", gap: "8px", alignItems: "baseline", marginTop: "3px", marginBottom: "5px",
         }}>
-          {/* Lab stamp / seal area */}
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <div style={{
-              width: "52px", height: "52px", borderRadius: "50%",
-              border: `2px solid ${borderColor}`,
-              display: "flex", flexDirection: "column",
-              alignItems: "center", justifyContent: "center",
-              fontSize: "6px", color: borderColor,
-              letterSpacing: "0.5px", textTransform: "uppercase",
-              background: `radial-gradient(circle, #fff9f0, #fff)`,
-            }}>
-              <span style={{ fontSize: "9px", fontWeight: "bold" }}>GTL</span>
-              <span>BAREILLY</span>
-              <span>OFFICIAL</span>
-            </div>
-            <div style={{ fontSize: "10px", color: "#666", fontStyle: "italic" }}>
-              <div>Authenticated by</div>
-              <div style={{ fontWeight: "bold", color: "#1a1a1a", fontSize: "11px" }}>
-                {GTL.name}
-              </div>
-            </div>
-          </div>
-
-          {/* Owner signature block */}
-          <div style={{ textAlign: "right" }}>
-            <div style={{
-              width: "140px", borderBottom: `1px solid #aaa`,
-              marginBottom: "4px", height: "22px",
-            }}/>
-            <div style={{ fontWeight: "bold", fontSize: "13px", color: "#1a1a1a", fontFamily: "'Times New Roman', Georgia, serif", letterSpacing: "0.5px" }}>{GTL.owner}</div>
-            <div style={{ fontSize: "11px", color: "#444", fontFamily: "'Times New Roman', Georgia, serif" }}>{GTL.designation}</div>
-            <div style={{ fontSize: "10.5px", color: "#666", fontFamily: "'Times New Roman', Georgia, serif" }}>{GTL.qualifications}</div>
-            <div style={{
-              fontStyle: "italic", fontSize: "10.5px",
-              color: borderColor, marginTop: "1px", fontFamily: "'Times New Roman', Georgia, serif",
-            }}>Authorised Signatory</div>
-          </div>
+          <span style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, whiteSpace: "nowrap" }}>Conclusion:</span>
+          <span style={{ fontWeight: "bold", fontSize: "10.5px" }}>
+            {cert.conclusion || "Result Confirm Natural Origin"}
+          </span>
         </div>
 
-      </div>
+        {/* ── FOOTER ── */}
+        <div style={{
+          marginTop: "auto", borderTop: `1px solid ${GOLD}`, paddingTop: "4px",
+          display: "flex", justifyContent: "space-between", alignItems: "flex-end",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <div style={{
+              width: "34px", height: "34px", borderRadius: "50%",
+              border: `1.5px solid ${RED}`, color: RED,
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+              fontSize: "4.5px", letterSpacing: "0.3px", textTransform: "uppercase", lineHeight: 1.2,
+              background: "radial-gradient(circle, #fff9f0, #fff)",
+            }}>
+              <span style={{ fontSize: "7.5px", fontWeight: "bold" }}>GTL</span>
+              <span>Bareilly</span>
+              <span>Official</span>
+            </div>
+            <div style={{ fontSize: "8px", color: "#666", fontStyle: "italic", lineHeight: 1.3 }}>
+              <div>Authenticated by</div>
+              <div style={{ fontWeight: "bold", color: INK, fontSize: "9px", fontStyle: "normal" }}>{GTL.name}</div>
+            </div>
+          </div>
 
-      {/* Bottom gold accent bar */}
-      <div style={{
-        position: "absolute", bottom: 0, left: 0, right: 0,
-        background: `linear-gradient(90deg, transparent, ${borderColor}, ${goldAccent}, ${borderColor}, transparent)`,
-        height: "3px",
-      }}/>
+          <div style={{ textAlign: "right", lineHeight: 1.25 }}>
+            <div style={{ width: "110px", height: dense === 2 ? "5px" : "9px", borderBottom: "1px solid #aaa", marginBottom: "2px", marginLeft: "auto" }}/>
+            <div style={{ fontWeight: "bold", fontSize: "9.5px" }}>{GTL.owner}</div>
+            {dense === 2 ? (
+              <div style={{ fontSize: "7.5px", color: "#555" }}>{GTL.designation} · {GTL.qualifications}</div>
+            ) : (
+              <>
+                <div style={{ fontSize: "7.8px", color: "#444" }}>{GTL.designation}</div>
+                <div style={{ fontSize: "7.5px", color: "#666" }}>{GTL.qualifications}</div>
+              </>
+            )}
+            <div style={{ fontStyle: "italic", fontSize: "7.5px", color: RED }}>Authorised Signatory</div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
 // ─── BACK PAGE ────────────────────────────────────────────────────────────────
-export function CertBack({ backRef }) {
-  const borderColor = "#8B0000";
-  const goldAccent  = "#C9A84C";
+export function CertBack({ backRef, logoSrc = LOGO_URL }) {
+  const bullet = (color, mark = "◆") => (
+    <span style={{ color, flexShrink: 0, fontSize: "8.5px", lineHeight: "15px" }}>{mark}</span>
+  );
+  const line = { display: "flex", gap: "6px", marginBottom: "5px", lineHeight: "15px", fontSize: "10.5px" };
 
   return (
-    <div ref={backRef} style={{
-      width: "794px", minHeight: "595px",
-      background: "#ffffff",
-      fontFamily: "'Times New Roman', Georgia, serif",
-      fontSize: "13px", color: "#1a1a1a",
-      padding: "0",
-      boxSizing: "border-box",
-      position: "relative",
-      overflow: "hidden",
-    }}>
-      {/* Borders */}
-      <div style={{ position:"absolute", inset:"6px", border:`3px double ${borderColor}`, pointerEvents:"none", zIndex:2 }}/>
-      <div style={{ position:"absolute", inset:"12px", border:`1px solid ${borderColor}`, opacity:0.35, pointerEvents:"none", zIndex:2 }}/>
-      <CornerOrnament position="tl"/>
-      <CornerOrnament position="tr"/>
-      <CornerOrnament position="bl"/>
-      <CornerOrnament position="br"/>
-      <WatermarkDiamond/>
+    <div ref={backRef} style={pageStyle}>
+      <Frame logoSrc={logoSrc}/>
 
-      <div style={{ background:`linear-gradient(90deg, transparent, ${borderColor}, ${goldAccent}, ${borderColor}, transparent)`, height:"3px" }}/>
+      <div style={{ position: "absolute", inset: 0, zIndex: 2, padding: "16px 28px 14px", display: "flex", flexDirection: "column" }}>
 
-      <div style={{ padding:"20px 36px 20px" }}>
-
-        <div style={{ display:"flex", alignItems:"center", gap:"16px", marginBottom:"14px" }}>
-          <GTLLogo size={48}/>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight:"bold", fontSize:"16px", letterSpacing:"3px", fontFamily:"'Times New Roman', Georgia, serif", textTransform:"uppercase", color:"#1a1a1a" }}>{GTL.name}</div>
-            <div style={{ display:"flex", alignItems:"center", gap:"8px", margin:"6px 0" }}>
-              <div style={{ flex:1, height:"1px", background:borderColor }}/>
-              <span style={{ color:goldAccent }}>◆</span>
-              <div style={{ flex:1, height:"1px", background:borderColor }}/>
-            </div>
+        {/* Header */}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <GTLLogo size={36} src={logoSrc}/>
+          <div style={{ flex: 1, textAlign: "center", fontWeight: 900, fontSize: "14px", letterSpacing: "3px" }}>
+            {GTL.name}
           </div>
+          <div style={{ width: 36, flexShrink: 0 }}/>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", margin: "5px 0 7px" }}>
+          <div style={{ flex: 1, height: "1px", background: RED }}/>
+          <span style={{ color: GOLD, fontSize: "9px", lineHeight: 1 }}>◆</span>
+          <div style={{ flex: 1, height: "1px", background: RED }}/>
         </div>
 
-        {/* NOTE section */}
+        {/* Note */}
         <div style={{
-          background:"#f9f6f0", border:`1px solid ${borderColor}`,
-          borderLeft:`4px solid ${borderColor}`,
-          padding:"10px 16px", marginBottom:"14px",
+          background: "#f9f6f0", border: `1px solid ${RED}`, borderLeft: `4px solid ${RED}`,
+          padding: "6px 10px", marginBottom: "8px",
         }}>
-          <div style={{ fontWeight:"bold", fontSize:"12px", color:borderColor,
-            letterSpacing:"2px", marginBottom:"7px", textTransform:"uppercase" }}>Note</div>
-          {BACK_NOTES.map((n, i) => (
-            <div key={i} style={{ display:"flex", gap:"8px", marginBottom:"5px",
-              lineHeight:"1.6", fontSize:"12px" }}>
-              <span style={{ color:borderColor, flexShrink:0 }}>◆</span><span>{n}</span>
-            </div>
+          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase" }}>Note</div>
+          {BACK_NOTES.map((t, i) => (
+            <div key={i} style={line}>{bullet(RED)}<span>{t}</span></div>
           ))}
         </div>
 
         {/* Diamond info */}
-        <div style={{
-          background:"#f4f0e8", border:`1px solid ${goldAccent}`,
-          padding:"10px 16px", marginBottom:"12px",
-        }}>
-          <div style={{ fontWeight:"bold", fontSize:"12px", color:"#7a5c00",
-            letterSpacing:"2px", marginBottom:"8px", textTransform:"uppercase" }}>
+        <div style={{ background: "#f4f0e8", border: `1px solid ${GOLD}`, padding: "6px 10px", marginBottom: "8px" }}>
+          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: "#7a5c00", letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase" }}>
             General Information on Diamonds
           </div>
-          {DIAMOND_INFO.map((item, i) => (
-            <div key={i} style={{ marginBottom: i === 2 ? "3px" : "6px" }}>
-              <div style={{ display:"flex", gap:"8px", lineHeight:"1.6", fontSize:"12px" }}>
-                <span style={{ color:goldAccent, flexShrink:0 }}>◈</span><span>{item}</span>
-              </div>
-              {i === 2 && (
-                <div style={{ paddingLeft:"24px", marginTop:"3px" }}>
-                  {TREATMENTS.map(t => (
-                    <div key={t} style={{ display:"flex", gap:"6px", marginBottom:"2px", fontSize:"11.5px" }}>
-                      <span style={{ color:"#999" }}>–</span><span>{t}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+          {DIAMOND_INFO.map((t, i) => (
+            <div key={i} style={line}>{bullet(GOLD, "◈")}<span>{t}</span></div>
           ))}
+          <div style={{ paddingLeft: "16px", fontSize: "10px", lineHeight: "15px", fontWeight: "bold", color: "#444" }}>
+            {TREATMENTS.join("   •   ")}
+          </div>
         </div>
 
         {/* Grading info */}
-        <div style={{ marginBottom:"10px" }}>
-          {GRADING_INFO.map((item, i) => (
-            <div key={i} style={{ display:"flex", gap:"8px", marginBottom:"5px",
-              lineHeight:"1.6", fontSize:"12px" }}>
-              <span style={{ color:borderColor, flexShrink:0 }}>◆</span><span>{item}</span>
-            </div>
+        <div>
+          {GRADING_INFO.map((t, i) => (
+            <div key={i} style={line}>{bullet(RED)}<span>{t}</span></div>
           ))}
         </div>
 
         {/* Disclaimer */}
         <div style={{
-          borderTop:`1px solid ${goldAccent}`, paddingTop:"10px",
-          fontSize:"11px", color:"#555", lineHeight:"1.6",
-          fontStyle:"italic",
+          marginTop: "auto", borderTop: `1px solid ${GOLD}`, paddingTop: "5px",
+          fontSize: "9px", color: "#555", lineHeight: 1.4, fontStyle: "italic",
         }}>
           {DISCLAIMER}
         </div>
-
       </div>
-
-      <div style={{
-        position:"absolute", bottom:0, left:0, right:0,
-        background:`linear-gradient(90deg, transparent, ${borderColor}, ${goldAccent}, ${borderColor}, transparent)`,
-        height:"3px",
-      }}/>
     </div>
   );
 }
@@ -560,12 +443,17 @@ export function CertBack({ backRef }) {
 export function DownloadCertButton({ cert, imageUrl, compact = false }) {
   const [loading, setLoading]         = useState(false);
   const [imageBase64, setImageBase64] = useState(null);
+  const [logoBase64, setLogoBase64]   = useState(null);
   const frontRef = useRef(null);
   const backRef  = useRef(null);
 
   useEffect(() => {
     if (imageUrl) toBase64(imageUrl).then(setImageBase64);
   }, [imageUrl]);
+
+  useEffect(() => {
+    toBase64(LOGO_URL).then(setLogoBase64);
+  }, []);
 
   const handleDownload = async () => {
     setLoading(true);
@@ -575,19 +463,19 @@ export function DownloadCertButton({ cert, imageUrl, compact = false }) {
         import("html2canvas"),
       ]);
 
-      const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [794, 595] });
+      if (document.fonts?.ready) await document.fonts.ready;
+      await new Promise(r => setTimeout(r, 150));
 
-      const frontCanvas = await html2canvas(frontRef.current, {
-        scale: 2, useCORS: true, allowTaint: true,
-        backgroundColor: "#ffffff", logging: false, imageTimeout: 0,
-      });
-      pdf.addImage(frontCanvas.toDataURL("image/jpeg", 0.97), "JPEG", 0, 0, 794, 595);
+      // True card size: 85.6 mm × 54 mm, landscape
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: [PDF_W_MM, PDF_H_MM] });
+      const opts = { scale: 4, useCORS: true, allowTaint: true, backgroundColor: "#ffffff", logging: false, imageTimeout: 0 };
 
-      pdf.addPage([794, 595], "landscape");
-      const backCanvas = await html2canvas(backRef.current, {
-        scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false,
-      });
-      pdf.addImage(backCanvas.toDataURL("image/jpeg", 0.97), "JPEG", 0, 0, 794, 595);
+      const frontCanvas = await html2canvas(frontRef.current, opts);
+      pdf.addImage(frontCanvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, PDF_W_MM, PDF_H_MM);
+
+      pdf.addPage([PDF_W_MM, PDF_H_MM], "landscape");
+      const backCanvas = await html2canvas(backRef.current, opts);
+      pdf.addImage(backCanvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, PDF_W_MM, PDF_H_MM);
 
       pdf.save(`${cert.certificateId}-GTL-Certificate.pdf`);
     } catch (err) {
@@ -598,13 +486,15 @@ export function DownloadCertButton({ cert, imageUrl, compact = false }) {
     }
   };
 
+  const logoSrc = logoBase64 || LOGO_URL;
+
   return (
     <>
       <div aria-hidden="true"
         style={{ position: "fixed", left: "-9999px", top: 0, pointerEvents: "none", zIndex: -999 }}>
-        <CertFront cert={cert} imageBase64={imageBase64} pageRef={frontRef} />
+        <CertFront cert={cert} imageBase64={imageBase64} pageRef={frontRef} logoSrc={logoSrc} />
         <div style={{ marginTop: "20px" }}>
-          <CertBack backRef={backRef} />
+          <CertBack backRef={backRef} logoSrc={logoSrc} />
         </div>
       </div>
 
@@ -632,13 +522,7 @@ export function DownloadCertButton({ cert, imageUrl, compact = false }) {
 // ─── Navbar logo ──────────────────────────────────────────────────────────────
 export function GTLNavLogo() {
   return (
-    <svg width="38" height="38" viewBox="0 0 120 120" style={{ flexShrink: 0 }}>
-      <polygon points="60,4 116,60 60,116 4,60" fill="none" stroke="#C9A84C" strokeWidth="5" />
-      <polygon points="60,18 102,60 60,102 18,60" fill="none" stroke="#C9A84C" strokeWidth="2" />
-      <polygon points="60,28 78,48 60,74 42,48" fill="none" stroke="#C9A84C" strokeWidth="1.5" />
-      <line x1="42" y1="48" x2="78" y2="48" stroke="#C9A84C" strokeWidth="1.5"/>
-      <text x="60" y="102" textAnchor="middle" fontSize="20" fontWeight="900"
-        fontFamily="Arial,sans-serif" fill="#C9A84C">GTL</text>
-    </svg>
+    <img src={LOGO_URL} alt="GTL" width="38" height="38"
+      style={{ width: 38, height: 38, objectFit: "contain", flexShrink: 0 }} />
   );
 }

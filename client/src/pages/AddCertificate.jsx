@@ -11,9 +11,10 @@ export default function AddCertificate() {
   const [saving, setSaving] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
   const [image, setImage] = useState(null);
+  const [pdf,   setPdf]   = useState(null);
 
   const [form, setForm] = useState({
-    certificateId: "", ownerName: "To Whom It May Concern", jewelryType: "", naturalStamp: "",
+    certificateId: "", ownerName: "", jewelryType: "",
     gemstone: "Diamond", weight: "",
     certificateTitle: "Diamond Jewellery Identification Certificate",
     // Grading
@@ -43,6 +44,7 @@ export default function AddCertificate() {
       const fd = new FormData();
       Object.entries(form).forEach(([k, v]) => fd.append(k, v));
       fd.append("image", image);
+      if (pdf) fd.append("pdf", pdf);
       const res = await api.post("/certificates", fd, { headers: { "Content-Type": "multipart/form-data" } });
       if (res.data.success) navigate(`/certificate/${res.data.certificate.certificateId}`);
     } catch (err) {
@@ -51,6 +53,8 @@ export default function AddCertificate() {
       setSaving(false);
     }
   };
+
+  const GEMS = ["Diamond","Ruby","Emerald","Sapphire","Pearl","Opal","Amethyst","Topaz","Aquamarine","Tanzanite","Other"];
 
   return (
     <div className="min-h-screen bg-noir">
@@ -75,20 +79,21 @@ export default function AddCertificate() {
                     <input type="text" name="certificateId" value={form.certificateId} onChange={set}
                       required placeholder="GIC-3807" className={IC} style={{ textTransform:"uppercase" }} />
                   </F>
-                  <F label="Owner / Customer Name">
-                    <input type="text" name="ownerName" value="To Whom It May Concern"
-                      readOnly className={IC + " opacity-60 cursor-not-allowed"} />
+                  <F label="Owner / Customer Name *">
+                    <input type="text" name="ownerName" value={form.ownerName} onChange={set}
+                      required placeholder="Full name or To Whom It May Concern" className={IC} />
                   </F>
                 </Sec>
 
                 <Sec title="Gemstone Details">
-                  <F label="Gemstone Type *" hint="e.g. Diamond, Ruby, Emerald">
-                    <input type="text" name="gemstone" value={form.gemstone} onChange={set}
-                      required placeholder="Diamond" className={IC} />
+                  <F label="Gemstone Type *">
+                    <select name="gemstone" value={form.gemstone} onChange={set} className={IC + " cursor-pointer"}>
+                      {GEMS.map(g => <option key={g} value={g} className="bg-dark">{g}</option>)}
+                    </select>
                   </F>
-                  <F label="Jewelry Type" hint="e.g. Ring, Necklace, Pendant">
+                  <F label="Jewelry Type *" hint="e.g. Ring, Necklace, Pendant">
                     <input type="text" name="jewelryType" value={form.jewelryType} onChange={set}
-                      placeholder="Ring" className={IC} />
+                      required placeholder="Ring" className={IC} />
                   </F>
                   <F label="Est. Weight *" hint="e.g. 0.075">
                     <input type="text" name="weight" value={form.weight} onChange={set}
@@ -100,10 +105,6 @@ export default function AddCertificate() {
                   <F label="Title shown on certificate *" hint="e.g. Ruby Jewellery Identification Certificate">
                     <input type="text" name="certificateTitle" value={form.certificateTitle} onChange={set}
                       required placeholder="Diamond Jewellery Identification Certificate" className={IC} />
-                  </F>
-                  <F label="Natural Stamp" hint="e.g. Natural Diamond (leave blank for default)">
-                    <input type="text" name="naturalStamp" value={form.naturalStamp} onChange={set}
-                      placeholder="Natural Diamond" className={IC} />
                   </F>
                 </Sec>
 
@@ -159,22 +160,42 @@ export default function AddCertificate() {
               </div>
             </div>
 
-            {/* ── IMAGE UPLOAD ONLY ── */}
-            <Sec title="Jewelry Image">
-              <div className="max-w-xs">
-                <label className="block text-[9px] tracking-[0.3em] text-muted uppercase mb-3">Upload Image *</label>
-                <label className="glass-card rounded-sm border-dashed border-gold/20 flex flex-col items-center justify-center p-8 cursor-pointer hover:border-gold/40 transition-colors group">
-                  {previewImage ? (
-                    <img src={previewImage} alt="preview" className="w-full h-32 object-contain rounded" />
-                  ) : (
-                    <>
-                      <span className="font-display text-3xl text-gold/20 group-hover:text-gold/40 transition-colors mb-3">◆</span>
-                      <span className="text-[10px] tracking-[0.25em] text-muted uppercase">Click to upload image</span>
-                      <span className="text-[9px] text-muted/50 mt-1">JPG, PNG, WebP</span>
-                    </>
-                  )}
-                  <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" required />
-                </label>
+            {/* ── FILES ── */}
+            <Sec title="Attachments">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-[9px] tracking-[0.3em] text-muted uppercase mb-3">Jewelry Image *</label>
+                  <label className="glass-card rounded-sm border-dashed border-gold/20 flex flex-col items-center justify-center p-8 cursor-pointer hover:border-gold/40 transition-colors group">
+                    {previewImage ? (
+                      <img src={previewImage} alt="preview" className="w-full h-32 object-contain rounded" />
+                    ) : (
+                      <>
+                        <span className="font-display text-3xl text-gold/20 group-hover:text-gold/40 transition-colors mb-3">◆</span>
+                        <span className="text-[10px] tracking-[0.25em] text-muted uppercase">Click to upload image</span>
+                        <span className="text-[9px] text-muted/50 mt-1">JPG, PNG, WebP</span>
+                      </>
+                    )}
+                    <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" required />
+                  </label>
+                </div>
+                <div>
+                  <label className="block text-[9px] tracking-[0.3em] text-muted uppercase mb-3">Certificate PDF (optional)</label>
+                  <label className="glass-card rounded-sm border-dashed border-gold/20 flex flex-col items-center justify-center p-8 cursor-pointer hover:border-gold/40 transition-colors group">
+                    {pdf ? (
+                      <div className="text-center">
+                        <span className="font-display text-3xl text-gold/60">📄</span>
+                        <p className="text-[10px] text-gold/70 mt-2 truncate max-w-[150px]">{pdf.name}</p>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="font-display text-3xl text-gold/20 group-hover:text-gold/40 transition-colors mb-3">⬡</span>
+                        <span className="text-[10px] tracking-[0.25em] text-muted uppercase">Click to upload PDF</span>
+                        <span className="text-[9px] text-muted/50 mt-1">PDF only</span>
+                      </>
+                    )}
+                    <input type="file" accept=".pdf" onChange={(e) => setPdf(e.target.files[0])} className="hidden" />
+                  </label>
+                </div>
               </div>
             </Sec>
 
