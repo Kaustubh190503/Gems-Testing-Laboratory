@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useLayoutEffect } from "react";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    CARD SIZE
@@ -128,15 +128,59 @@ function Frame({ logoSrc }) {
   );
 }
 
+// The card must look identical no matter what the website's global CSS says
+// (the site sets body letter-spacing / weight and a tall line-height), so every
+// inherited text property is reset here.
 const pageStyle = {
   width: `${CARD_W}px`, height: `${CARD_H}px`,
   background: "#ffffff",
   fontFamily: "Georgia, 'Times New Roman', serif",
+  fontSize: "10px", fontWeight: 400, fontStyle: "normal",
+  letterSpacing: "normal", wordSpacing: "normal", lineHeight: "normal",
+  textTransform: "none", textAlign: "left", textIndent: 0,
   color: INK,
   boxSizing: "border-box",
   position: "relative",
   overflow: "hidden",
 };
+
+// Content column: fixed card size. If a certificate has so much content that it
+// would be cut off at the bottom, the whole column is scaled down until it fits.
+const columnStyle = {
+  position: "absolute", top: 0, left: 0, zIndex: 2,
+  width: `${CARD_W}px`, height: `${CARD_H}px`,
+  transformOrigin: "top left",
+  boxSizing: "border-box",
+  display: "flex", flexDirection: "column",
+};
+
+function useFitToCard(deps) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let k = 1;
+    const apply = () => {
+      el.style.width     = `${CARD_W / k}px`;
+      el.style.height    = `${CARD_H / k}px`;
+      el.style.transform = k < 1 ? `scale(${k})` : "none";
+    };
+    const padBottom = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+    const overflows = () => {
+      const last = el.lastElementChild;
+      if (!last) return false;
+      const bottom = last.offsetTop + last.offsetHeight;
+      return bottom > el.clientHeight - padBottom + 0.5 || el.scrollHeight > el.clientHeight + 1;
+    };
+    apply();
+    while (overflows() && k > 0.72) {
+      k = Math.round((k - 0.01) * 100) / 100;
+      apply();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return ref;
+}
 
 // ─── FRONT PAGE ───────────────────────────────────────────────────────────────
 export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
@@ -155,15 +199,18 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
 
   const titleFont = title.length > 48 ? 9.5 : title.length > 40 ? 10.5 : 11.5;
 
+  // Photo / QR sizes (bigger on normal certificates, smaller on very full ones)
+  const photoW = [102, 98, 92][dense];
+  const photoH = [66, 64, 60][dense];
+  const qrPx   = [68, 64, 60][dense];
+
+  const colRef = useFitToCard([cert, imageBase64, logoSrc]);
+
   return (
     <div ref={pageRef} style={pageStyle}>
       <Frame logoSrc={logoSrc}/>
 
-      <div style={{
-        position: "absolute", inset: 0, zIndex: 2,
-        padding: "14px 27px 12px",
-        display: "flex", flexDirection: "column",
-      }}>
+      <div ref={colRef} style={{ ...columnStyle, padding: "14px 27px 14px" }}>
 
         {/* ── HEADER: single logo on the left, lab details centred ── */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -171,18 +218,18 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
           <div style={{ flex: 1, textAlign: "center" }}>
             <div style={{
               fontSize: "19px", fontWeight: 900, letterSpacing: "3px",
-              textTransform: "uppercase", lineHeight: 1.1,
+              textTransform: "uppercase", lineHeight: "20px",
             }}>{GTL.name}</div>
             <div style={{
-              height: "1px", margin: "4px 0",
+              height: "1px", margin: "3px 0",
               background: `linear-gradient(90deg, transparent, ${GOLD}, transparent)`,
             }}/>
             {dense === 2 ? (
-              <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.address} &nbsp;|&nbsp; {GTL.phone}</div>
+              <div style={{ fontSize: "8.5px", color: "#555", lineHeight: "12px" }}>{GTL.address} &nbsp;|&nbsp; {GTL.phone}</div>
             ) : (
               <>
-                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.address}</div>
-                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: 1.35 }}>{GTL.phone}</div>
+                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: "12px" }}>{GTL.address}</div>
+                <div style={{ fontSize: "8.5px", color: "#555", lineHeight: "12px" }}>{GTL.phone}</div>
               </>
             )}
           </div>
@@ -190,7 +237,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
         </div>
 
         {/* Ornamental separator */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", margin: "5px 0 5px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", margin: "4px 0 4px" }}>
           <div style={{ flex: 1, height: "1.2px", background: RED }}/>
           <span style={{ color: GOLD, fontSize: "9px", lineHeight: 1 }}>◆</span>
           <span style={{ color: RED,  fontSize: "7px", lineHeight: 1 }}>✦</span>
@@ -200,13 +247,13 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
 
         {/* ── CERTIFICATE TITLE (admin-defined) ── */}
         <div style={{
-          textAlign: "center", marginBottom: "5px",
+          textAlign: "center", marginBottom: "4px",
           background: "linear-gradient(135deg, #fafafa 0%, #f5f0e8 50%, #fafafa 100%)",
           border: `1px solid ${RED}`, padding: "4px 10px",
         }}>
           <div style={{
             fontSize: `${titleFont}px`, fontWeight: "bold", color: RED,
-            letterSpacing: "1.6px", textTransform: "uppercase", lineHeight: 1.2,
+            letterSpacing: "1.6px", textTransform: "uppercase", lineHeight: "14px",
           }}>
             ◈&nbsp; {title} &nbsp;◈
           </div>
@@ -216,7 +263,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
         <div style={{
           display: "flex", justifyContent: "space-between", alignItems: "center",
           background: "#f9f6f0", borderLeft: `3px solid ${RED}`,
-          padding: "3px 9px", marginBottom: "5px", fontSize: "10px",
+          padding: "3px 9px", marginBottom: "3px", fontSize: "10px", lineHeight: "14px",
         }}>
           <div>
             <span style={{ color: "#666", fontStyle: "italic" }}>IC: </span>
@@ -235,21 +282,18 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
           </div>
         </div>
 
-        {/* ── Results label (left) + NATURAL stamp (exact centre of card) ── */}
+        {/* ── Results label (left) + NATURAL text (exact centre of card, no box) ── */}
         <div style={{
           display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center",
-          marginBottom: "5px",
+          marginBottom: "3px",
         }}>
-          <div style={{ fontSize: "8.5px", fontStyle: "italic", color: "#555" }}>
+          <div style={{ fontSize: "8.5px", fontStyle: "italic", color: "#555", lineHeight: "12px" }}>
             The examination results are as follows:
           </div>
           <div style={{
-            border: "1.6px solid #1a6fb5", color: "#1a6fb5",
-            fontWeight: "bold", fontSize: "10.5px", letterSpacing: "1.4px",
-            textTransform: "uppercase",
-            height: "20px", padding: "2px 22px 0", boxSizing: "border-box",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            lineHeight: 1, whiteSpace: "nowrap",
+            color: "#1a6fb5", fontWeight: "bold", fontSize: "12px", letterSpacing: "1.6px",
+            textTransform: "uppercase", lineHeight: "20px", height: "20px",
+            whiteSpace: "nowrap", textAlign: "center",
           }}>
             Natural {gem}
           </div>
@@ -267,13 +311,14 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
                   <tr key={r.label} style={{ background: idx % 2 === 0 ? "#fafaf8" : "#f4f0e8" }}>
                     <td style={{
                       fontWeight: "bold", color: RED, fontSize: `${lblFont}px`,
+                      lineHeight: `${Math.round(valFont * 1.25)}px`,
                       padding: `${padV}px 8px`, width: "108px", whiteSpace: "nowrap",
                       verticalAlign: "baseline", borderLeft: `2px solid ${RED}`,
                     }}>{r.label}</td>
                     <td style={{
                       fontWeight: "bold", color: INK, fontSize: `${valFont}px`,
                       padding: `${padV}px 6px`, verticalAlign: "baseline",
-                      lineHeight: r.multiline ? 1.3 : 1.2,
+                      lineHeight: `${Math.round(valFont * 1.25)}px`,
                       borderBottom: "1px solid #e8e0d0",
                     }}>{r.value}</td>
                   </tr>
@@ -283,7 +328,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
 
             {hasComments && (
               <div style={{
-                marginTop: "3px", fontSize: "8.5px", lineHeight: 1.3,
+                marginTop: "3px", fontSize: "8.5px", lineHeight: "12px",
                 borderLeft: `2px solid ${GOLD}`, paddingLeft: "6px",
               }}>
                 <strong>Specific Comments:</strong> {cert.specificComments}
@@ -292,9 +337,9 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
           </div>
 
           {/* Photo + QR */}
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0, width: "98px" }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0, width: `${photoW + 2}px` }}>
             <div style={{
-              width: "96px", height: "62px", border: `1.6px solid ${RED}`,
+              width: `${photoW}px`, height: `${photoH}px`, border: `1.6px solid ${RED}`,
               overflow: "hidden", background: "#f5f5f5", position: "relative",
               display: "flex", alignItems: "center", justifyContent: "center",
             }}>
@@ -304,11 +349,11 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
             </div>
             {cert.qrCode && (
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "6px", color: "#888", letterSpacing: "0.8px", marginBottom: "2px", textTransform: "uppercase" }}>
+                <div style={{ fontSize: "6px", color: "#888", letterSpacing: "0.8px", marginBottom: "2px", textTransform: "uppercase", lineHeight: "8px" }}>
                   Scan to Verify
                 </div>
                 <div style={{ border: `1px solid ${RED}`, padding: "2px", display: "inline-block", lineHeight: 0 }}>
-                  <img src={cert.qrCode} alt="QR" style={{ width: "62px", height: "62px", display: "block" }}/>
+                  <img src={cert.qrCode} alt="QR" style={{ width: `${qrPx}px`, height: `${qrPx}px`, display: "block" }}/>
                 </div>
               </div>
             )}
@@ -319,10 +364,10 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
         <div style={{
           background: `linear-gradient(90deg, ${RED}15, transparent)`,
           borderLeft: `3px solid ${RED}`, padding: "3px 9px",
-          display: "flex", gap: "8px", alignItems: "baseline", marginTop: "3px", marginBottom: "5px",
+          display: "flex", gap: "8px", alignItems: "baseline", marginTop: "2px", marginBottom: "3px",
         }}>
-          <span style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, whiteSpace: "nowrap" }}>Conclusion:</span>
-          <span style={{ fontWeight: "bold", fontSize: "10.5px" }}>
+          <span style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, whiteSpace: "nowrap", lineHeight: "14px" }}>Conclusion:</span>
+          <span style={{ fontWeight: "bold", fontSize: "10.5px", lineHeight: "14px" }}>
             {cert.conclusion || "Result Confirm Natural Origin"}
           </span>
         </div>
@@ -337,30 +382,23 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
               width: "34px", height: "34px", borderRadius: "50%",
               border: `1.5px solid ${RED}`, color: RED,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-              fontSize: "4.5px", letterSpacing: "0.3px", textTransform: "uppercase", lineHeight: 1.2,
+              fontSize: "4.5px", letterSpacing: "0.3px", textTransform: "uppercase", lineHeight: "6px",
               background: "radial-gradient(circle, #fff9f0, #fff)",
             }}>
-              <span style={{ fontSize: "7.5px", fontWeight: "bold" }}>GTL</span>
+              <span style={{ fontSize: "7.5px", fontWeight: "bold", lineHeight: "9px" }}>GTL</span>
               <span>Bareilly</span>
               <span>Official</span>
             </div>
-            <div style={{ fontSize: "8px", color: "#666", fontStyle: "italic", lineHeight: 1.3 }}>
+            <div style={{ fontSize: "8px", color: "#666", fontStyle: "italic", lineHeight: "11px" }}>
               <div>Authenticated by</div>
-              <div style={{ fontWeight: "bold", color: INK, fontSize: "9px", fontStyle: "normal" }}>{GTL.name}</div>
+              <div style={{ fontWeight: "bold", color: INK, fontSize: "9px", fontStyle: "normal", lineHeight: "12px" }}>{GTL.name}</div>
             </div>
           </div>
 
-          <div style={{ textAlign: "right", lineHeight: 1.25 }}>
-            <div style={{ width: "110px", height: dense === 2 ? "5px" : "9px", borderBottom: "1px solid #aaa", marginBottom: "2px", marginLeft: "auto" }}/>
+          <div style={{ textAlign: "right", lineHeight: "11px" }}>
+            <div style={{ width: "110px", height: dense === 2 ? "5px" : "8px", borderBottom: "1px solid #aaa", marginBottom: "2px", marginLeft: "auto" }}/>
             <div style={{ fontWeight: "bold", fontSize: "9.5px" }}>{GTL.owner}</div>
-            {dense === 2 ? (
-              <div style={{ fontSize: "7.5px", color: "#555" }}>{GTL.designation} · {GTL.qualifications}</div>
-            ) : (
-              <>
-                <div style={{ fontSize: "7.8px", color: "#444" }}>{GTL.designation}</div>
-                <div style={{ fontSize: "7.5px", color: "#666" }}>{GTL.qualifications}</div>
-              </>
-            )}
+            <div style={{ fontSize: "7.5px", color: "#555" }}>{GTL.designation} · {GTL.qualifications}</div>
             <div style={{ fontStyle: "italic", fontSize: "7.5px", color: RED }}>Authorised Signatory</div>
           </div>
         </div>
@@ -371,6 +409,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
 
 // ─── BACK PAGE ────────────────────────────────────────────────────────────────
 export function CertBack({ backRef, logoSrc = LOGO_URL }) {
+  const colRef = useFitToCard([logoSrc]);
   const bullet = (color, mark = "◆") => (
     <span style={{ color, flexShrink: 0, fontSize: "8.5px", lineHeight: "15px" }}>{mark}</span>
   );
@@ -380,12 +419,12 @@ export function CertBack({ backRef, logoSrc = LOGO_URL }) {
     <div ref={backRef} style={pageStyle}>
       <Frame logoSrc={logoSrc}/>
 
-      <div style={{ position: "absolute", inset: 0, zIndex: 2, padding: "16px 28px 14px", display: "flex", flexDirection: "column" }}>
+      <div ref={colRef} style={{ ...columnStyle, padding: "16px 28px 14px" }}>
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <GTLLogo size={36} src={logoSrc}/>
-          <div style={{ flex: 1, textAlign: "center", fontWeight: 900, fontSize: "14px", letterSpacing: "3px" }}>
+          <div style={{ flex: 1, textAlign: "center", fontWeight: 900, fontSize: "14px", letterSpacing: "3px", lineHeight: "18px" }}>
             {GTL.name}
           </div>
           <div style={{ width: 36, flexShrink: 0 }}/>
@@ -401,7 +440,7 @@ export function CertBack({ backRef, logoSrc = LOGO_URL }) {
           background: "#f9f6f0", border: `1px solid ${RED}`, borderLeft: `4px solid ${RED}`,
           padding: "6px 10px", marginBottom: "8px",
         }}>
-          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase" }}>Note</div>
+          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: RED, letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase", lineHeight: "13px" }}>Note</div>
           {BACK_NOTES.map((t, i) => (
             <div key={i} style={line}>{bullet(RED)}<span>{t}</span></div>
           ))}
@@ -409,7 +448,7 @@ export function CertBack({ backRef, logoSrc = LOGO_URL }) {
 
         {/* Diamond info */}
         <div style={{ background: "#f4f0e8", border: `1px solid ${GOLD}`, padding: "6px 10px", marginBottom: "8px" }}>
-          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: "#7a5c00", letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase" }}>
+          <div style={{ fontWeight: "bold", fontSize: "9.5px", color: "#7a5c00", letterSpacing: "1.6px", marginBottom: "3px", textTransform: "uppercase", lineHeight: "13px" }}>
             General Information on Diamonds
           </div>
           {DIAMOND_INFO.map((t, i) => (
@@ -430,7 +469,7 @@ export function CertBack({ backRef, logoSrc = LOGO_URL }) {
         {/* Disclaimer */}
         <div style={{
           marginTop: "auto", borderTop: `1px solid ${GOLD}`, paddingTop: "5px",
-          fontSize: "9px", color: "#555", lineHeight: 1.4, fontStyle: "italic",
+          fontSize: "9px", color: "#555", lineHeight: "13px", fontStyle: "italic",
         }}>
           {DISCLAIMER}
         </div>
