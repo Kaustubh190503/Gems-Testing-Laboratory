@@ -109,7 +109,7 @@ function CornerOrnament({ position }) {
 
 // ─── Shared page frame (borders, corners, watermark, gold bars) ───────────────
 function Frame({ logoSrc }) {
-  const bar = `linear-gradient(90deg, transparent, ${RED}, ${GOLD}, ${RED}, transparent)`;
+  const bar = `linear-gradient(90deg, rgba(139,0,0,0), ${RED}, ${GOLD}, ${RED}, rgba(139,0,0,0))`;
   return (
     <>
       <div style={{ position: "absolute", inset: "4px", border: `3px double ${RED}`, pointerEvents: "none", zIndex: 2 }}/>
@@ -220,10 +220,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
               fontSize: "19px", fontWeight: 900, letterSpacing: "3px",
               textTransform: "uppercase", lineHeight: "20px",
             }}>{GTL.name}</div>
-            <div style={{
-              height: "1px", margin: "3px 0",
-              background: `linear-gradient(90deg, transparent, ${GOLD}, transparent)`,
-            }}/>
+            <div style={{ height: "4px" }}/>
             {dense === 2 ? (
               <div style={{ fontSize: "8.5px", color: "#555", lineHeight: "12px" }}>{GTL.address} &nbsp;|&nbsp; {GTL.phone}</div>
             ) : (
@@ -362,7 +359,7 @@ export function CertFront({ cert, imageBase64, pageRef, logoSrc = LOGO_URL }) {
 
         {/* Conclusion */}
         <div style={{
-          background: `linear-gradient(90deg, ${RED}15, transparent)`,
+          background: "linear-gradient(90deg, rgba(139,0,0,0.09), rgba(139,0,0,0))",
           borderLeft: `3px solid ${RED}`, padding: "3px 9px",
           display: "flex", gap: "8px", alignItems: "baseline", marginTop: "2px", marginBottom: "3px",
         }}>
@@ -478,6 +475,37 @@ export function CertBack({ backRef, logoSrc = LOGO_URL }) {
   );
 }
 
+// ─── Capture helper ───────────────────────────────────────────────────────────
+// Native browser rendering (foreignObject) keeps text exactly where it appears on
+// screen. If a browser can't do that, fall back to the standard html2canvas path.
+function looksBlank(canvas) {
+  try {
+    const t = document.createElement("canvas");
+    t.width = 48; t.height = 30;
+    const c = t.getContext("2d");
+    c.drawImage(canvas, 0, 0, 48, 30);
+    const d = c.getImageData(0, 0, 48, 30).data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 0 && (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245)) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
+async function snapshot(html2canvas, el) {
+  const base = {
+    scale: 4, useCORS: true, allowTaint: true, backgroundColor: "#ffffff",
+    logging: false, imageTimeout: 0, width: CARD_W, height: CARD_H,
+  };
+  try {
+    const c = await html2canvas(el, { ...base, foreignObjectRendering: true });
+    if (c && c.width > 0 && c.height > 0 && !looksBlank(c)) return c;
+  } catch (err) {
+    console.warn("Native render failed, using fallback:", err);
+  }
+  return html2canvas(el, base);
+}
+
 // ─── DOWNLOAD BUTTON ──────────────────────────────────────────────────────────
 export function DownloadCertButton({ cert, imageUrl, compact = false }) {
   const [loading, setLoading]         = useState(false);
@@ -507,13 +535,11 @@ export function DownloadCertButton({ cert, imageUrl, compact = false }) {
 
       // True card size: 85.6 mm × 54 mm, landscape
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: [PDF_W_MM, PDF_H_MM] });
-      const opts = { scale: 4, useCORS: true, allowTaint: true, backgroundColor: "#ffffff", logging: false, imageTimeout: 0 };
-
-      const frontCanvas = await html2canvas(frontRef.current, opts);
+      const frontCanvas = await snapshot(html2canvas, frontRef.current);
       pdf.addImage(frontCanvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, PDF_W_MM, PDF_H_MM);
 
       pdf.addPage([PDF_W_MM, PDF_H_MM], "landscape");
-      const backCanvas = await html2canvas(backRef.current, opts);
+      const backCanvas = await snapshot(html2canvas, backRef.current);
       pdf.addImage(backCanvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, PDF_W_MM, PDF_H_MM);
 
       pdf.save(`${cert.certificateId}-GTL-Certificate.pdf`);
